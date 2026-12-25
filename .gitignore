@@ -1,3 +1,8 @@
 .DS_Store
 backgrounds/*
 !backgrounds/.gitkeep
+sync/dist/
+sync/asa-sync
+sync/token
+sync/config.json
+usage-backup/

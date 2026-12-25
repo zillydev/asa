@@ -6,82 +6,59 @@
 const Search = (() => {
   let currentMode = null
   let abortController = null
-  let cachedTopSites = null
   let autofillHref = null
   let isDeleting = false
+  let previewTimer = null
 
-  // Pre-cache topSites so autofill is instant on first keystroke
-  try {
-    chrome.topSites.get().then((sites) => {
-      cachedTopSites = sites
-    })
-  } catch {}
-
-  /**
-   * Fetch browser suggestions from topSites and bookmarks
-   */
-  const fetchBrowserSuggestions = async (query) => {
-    const results = []
-    const seenUrls = new Set()
-
-    const addResult = (title, url) => {
-      const normalized = url.replace(/\/$/, "")
-      if (seenUrls.has(normalized)) return
-      seenUrls.add(normalized)
-      let label = title || url.split("://")[1] || url
-      if (label.endsWith("/")) label = label.slice(0, -1)
-      results.push({ label, href: url, source: "browser" })
-    }
-
-    try {
-      if (!cachedTopSites) cachedTopSites = await chrome.topSites.get()
-      const lq = query.toLowerCase()
-      const matchedSites = lq
-        ? cachedTopSites.filter(
-            (s) =>
-              s.title.toLowerCase().includes(lq) ||
-              s.url.toLowerCase().includes(lq),
-          )
-        : cachedTopSites.slice(0, 5)
-      matchedSites.forEach((s) => addResult(s.title, s.url))
-
-      if (query.length >= 1) {
-        const bookmarks = await chrome.bookmarks.search(query)
-        bookmarks
-          .filter((b) => b.url)
-          .slice(0, 5)
-          .forEach((b) => addResult(b.title, b.url))
-      }
-    } catch {
-      // APIs unavailable outside Chrome extension context
-    }
-
-    // Sort: title/URL prefix matches first, then substring-only matches
-    if (query) {
-      const lq = query.toLowerCase()
-      results.sort((a, b) => {
-        const aUrl = a.href.replace(/^https?:\/\/(www\.)?/, "").toLowerCase()
-        const aPrefix =
-          a.label.toLowerCase().startsWith(lq) || aUrl.startsWith(lq)
-        const bUrl = b.href.replace(/^https?:\/\/(www\.)?/, "").toLowerCase()
-        const bPrefix =
-          b.label.toLowerCase().startsWith(lq) || bUrl.startsWith(lq)
-        if (aPrefix && !bPrefix) return -1
-        if (!aPrefix && bPrefix) return 1
-        return 0
-      })
-    }
-
-    return results.slice(0, 6)
-  }
+  // Delay so arrowing quickly past video entries doesn't load each one
+  const PREVIEW_DELAY_MS = 150
 
   /**
    * Attach keyboard navigation handlers to a suggestion element
    */
   const attachSuggestionHandlers = (suggestion, searchBox) => {
-    // Add click handler for video suggestions
+    suggestion.addEventListener("focus", () => {
+      if (!suggestion.href.includes("#bg-")) return
+      const videoId = decodeURIComponent(suggestion.href.replace(/.*#bg-/, ""))
+      clearTimeout(previewTimer)
+      previewTimer = setTimeout(
+        () => Background.preview(videoId),
+        PREVIEW_DELAY_MS,
+      )
+    })
+
     suggestion.addEventListener("click", (event) => {
       const href = suggestion.href
+
+      // Remove-button click: delete the entry and prune its DOM node
+      // without re-fetching Google (which can race and close the dropdown).
+      if (event.target.closest(".suggest__remove")) {
+        event.preventDefault()
+        event.stopPropagation()
+        Suggestions.remove(href)
+        if (autofillHref === href) autofillHref = null
+        const box = Core.id("suggestion")
+        suggestion.remove()
+        if (!box.firstElementChild) box.style.display = "none"
+        return
+      }
+
+      // Check if this suggestion should fill the search bar instead of navigating
+      if (suggestion.dataset.fillSearch) {
+        event.preventDefault()
+        searchBox.value = suggestion.textContent
+        searchBox.focus()
+        fetchSuggestions()
+        return
+      }
+
+      // Record personal/browser suggestion clicks before navigating
+      if (!href.includes("#") && !href.startsWith("javascript:")) {
+        const title =
+          suggestion.querySelector(".suggest__label")?.textContent ||
+          suggestion.textContent
+        Suggestions.record(href, title)
+      }
 
       // Check if this is a video suggestion
       if (href.includes("#bg-")) {
@@ -198,6 +175,12 @@ const Search = (() => {
 
     suggestionBox.style.display = suggestions.length ? "flex" : "none"
 
+    // Leaving the background list without picking one reverts any preview
+    if (!suggestions.some((s) => s.href.includes("#bg-"))) {
+      clearTimeout(previewTimer)
+      Background.cancelPreview()
+    }
+
     while (suggestionBox.firstChild) {
       suggestionBox.removeChild(suggestionBox.firstChild)
     }
@@ -205,16 +188,22 @@ const Search = (() => {
     let currentSuggestionElement = null
 
     suggestions.forEach((suggest, index) => {
-      const isBrowser = suggest.source === "browser"
+      const isBrowser = suggest.source === "browser" || suggest.source === "personal"
       const templateId = isBrowser ? "t-suggest-browser" : "t-suggest"
       const template = Core.id(templateId).content.cloneNode(true)
       const suggestion = template.children[0]
       if (isBrowser) {
         suggestion.querySelector(".suggest__label").textContent = suggest.label
+        if (suggest.source === "personal") {
+          suggestion.classList.add("suggest--personal")
+        }
       } else {
         suggestion.textContent = suggest.label
       }
       suggestion.href = suggest.href
+      if (suggest.fillSearch) {
+        suggestion.dataset.fillSearch = "true"
+      }
       attachSuggestionHandlers(suggestion, searchBox)
       suggestionBox.appendChild(template)
 
@@ -255,7 +244,7 @@ const Search = (() => {
 
     const lowerTyped = typed.toLowerCase()
     for (const suggest of suggestions) {
-      if (suggest.source !== "browser") continue
+      if (suggest.source !== "browser" && suggest.source !== "personal") continue
       // Try URL match first
       const url = suggest.href.replace(/^https?:\/\//, "").replace(/\/$/, "")
       const lowerUrl = url.toLowerCase()
@@ -343,9 +332,9 @@ const Search = (() => {
       if (!value) return updateSuggestionDisplay([])
     }
 
-    // Fast path: autofill from browser suggestions immediately
-    const browserResults = prefix ? [] : await fetchBrowserSuggestions(value)
-    tryAutofill(browserResults)
+    // Fast path: autofill from personal suggestions immediately
+    const personalResults = prefix ? [] : Suggestions.query(value)
+    tryAutofill(personalResults)
 
     // Slow path: fetch Google suggestions and render full dropdown
     try {
@@ -366,18 +355,18 @@ const Search = (() => {
       const data = await googleResponse.json()
       const googleSuggestions = data && data[1] ? data[1] : []
 
-      // Dedup: remove Google results whose URLs match a browser result
-      const browserUrls = new Set(
-        browserResults.map((r) => r.href.replace(/\/$/, "")),
+      // Dedup: remove Google suggestions whose text matches a personal result label
+      const personalLabels = new Set(
+        personalResults.map((r) => r.label.toLowerCase()),
       )
       const googleMapped = googleSuggestions
         .map((s) => ({
           label: s,
           href: `https://www.google.com/search?q=${encodeURIComponent(prefix + s)}`,
         }))
-        .filter((s) => !browserUrls.has(s.href.replace(/\/$/, "")))
+        .filter((s) => !personalLabels.has(s.label.toLowerCase()))
 
-      const combined = [...browserResults, ...googleMapped]
+      const combined = [...personalResults, ...googleMapped]
 
       if (!combined.length) {
         updateSuggestionDisplay([])
@@ -425,12 +414,41 @@ const Search = (() => {
     const searchForm = Core.id("search")
     const suggestionBox = Core.id("suggestion")
 
-    searchForm.addEventListener("submit", (event) => {
+    searchForm.addEventListener("submit", async (event) => {
       event.preventDefault()
+
+      // Handle settings commands
+      const settingsProvider = LinkProviders.getById("settings")
+      if (settingsProvider && searchBox.value.startsWith(settingsProvider.prefix)) {
+        const command = searchBox.value
+        searchBox.value = ""
+        const message = await Suggestions.handleSettingsCommand(command)
+        if (message) {
+          updateSuggestionDisplay([{ label: message, href: "javascript:void(0)" }])
+        }
+        return
+      }
+
       if (autofillHref) {
+        // Find the matching suggestion's label for the title
+        const suggestionBox = Core.id("suggestion")
+        let title = null
+        for (const el of suggestionBox.children) {
+          if (el.href === autofillHref) {
+            title = el.querySelector(".suggest__label")?.textContent || el.textContent
+            break
+          }
+        }
+        Suggestions.record(autofillHref, title)
         window.location.assign(autofillHref)
       } else {
-        window.location.assign(Core.composeLink(searchBox.value))
+        const url = Core.composeLink(searchBox.value)
+        // Only record direct URL navigations, not Google searches or command prefixes
+        const mode = LinkProviders.detect(searchBox.value)
+        if (mode === "link" || mode === "localhost") {
+          Suggestions.record(url, null)
+        }
+        window.location.assign(url)
       }
     })
 

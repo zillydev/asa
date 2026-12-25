@@ -20,6 +20,25 @@ const Background = (() => {
   const BACKGROUND_FILES = [
     "frieren.mp4",
     "bocchi the rock.jpg",
+    "furina2.png",
+    "furina3.jpg",
+    "furina-swimming-underwater-genshin-impact-moewalls-com.mp4",
+    "ellen1.jpg",
+    "ellen2.png",
+    "ellen3.jpg",
+    "ellen4.png",
+    "ellen5.png",
+    "ellen6.jpg",
+    "ellen7.jpg",
+    "ellen8.png",
+    "ellen9.jpg",
+    "ellen10.jpg",
+    "ellen11.jpg",
+    "ellen12.jpg",
+    "ellen13.png",
+    "ellen14.jpg",
+    "ellen15.png",
+    "ellen16.jpg"
   ]
 
   /**
@@ -92,14 +111,26 @@ const Background = (() => {
     localStorage.setItem(Core.CONSTANTS.CACHE_KEYS.BG_SELECTION, file)
   }
 
+  // True while a background is shown via preview() but not yet saved
+  let previewing = false
+  let shownId = null
+
   /**
    * Switch to a specific background (video or image)
+   * With persist: false the selection isn't saved, so cancelPreview() can revert it.
    */
-  const switchBackground = (id) => {
+  const switchBackground = (id, { persist = true } = {}) => {
     const background = BACKGROUNDS.find((v) => v.id === id)
     if (!background) {
       console.error(`Background not found: ${id}`)
       return false
+    }
+
+    // Committing the background already on screen: save it without reloading
+    if (persist && previewing && id === shownId) {
+      previewing = false
+      saveCurrent(background.file)
+      return true
     }
 
     const videoElement = Core.id("bg")
@@ -107,7 +138,7 @@ const Background = (() => {
     if (!videoElement) return false
 
     // Save current time of old video if it was a video
-    if (videoElement.src && !videoElement.paused) {
+    if (!previewing && videoElement.src && !videoElement.paused) {
       const currentTime = videoElement.currentTime
       try {
         localStorage.setItem(Core.CONSTANTS.CACHE_KEYS.VIDEO_TIME, currentTime)
@@ -174,10 +205,43 @@ const Background = (() => {
       }
     }
 
-    // Save the new background selection
-    saveCurrent(background.file)
+    shownId = background.id
+    previewing = !persist
+    if (persist) saveCurrent(background.file)
 
     return true
+  }
+
+  /**
+   * Temporarily show a background without saving it
+   */
+  const preview = (id) => {
+    if (id === shownId) return
+    switchBackground(id, { persist: false })
+  }
+
+  /**
+   * Revert a preview to the saved background, resuming a video where it left off
+   */
+  const cancelPreview = () => {
+    if (!previewing) return
+    if (shownId === getCurrentId()) {
+      previewing = false
+      return
+    }
+    switchBackground(getCurrentId())
+
+    const videoElement = Core.id("bg")
+    const timestamp = localStorage.getItem(Core.CONSTANTS.CACHE_KEYS.VIDEO_TIME)
+    if (videoElement && videoElement.style.display !== "none" && timestamp) {
+      videoElement.addEventListener(
+        "loadedmetadata",
+        () => {
+          videoElement.currentTime = timestamp
+        },
+        { once: true },
+      )
+    }
   }
 
   /**
@@ -212,6 +276,7 @@ const Background = (() => {
     const currentFile = getCurrent()
     const currentBackground =
       BACKGROUNDS.find((v) => v.file === currentFile) || BACKGROUNDS[0]
+    shownId = currentBackground.id
 
     if (currentBackground.type === "image") {
       // Initialize image background
@@ -240,7 +305,8 @@ const Background = (() => {
       window.addEventListener("visibilitychange", () => {
         if (
           document.visibilityState === "hidden" &&
-          currentBackground.type === "video"
+          currentBackground.type === "video" &&
+          !previewing
         ) {
           localStorage.setItem(
             Core.CONSTANTS.CACHE_KEYS.VIDEO_TIME,
@@ -255,6 +321,8 @@ const Background = (() => {
     getCurrent,
     getCurrentId,
     switchBackground,
+    preview,
+    cancelPreview,
     getList,
     initialize,
   }

@@ -90,6 +90,7 @@ const App = (() => {
       "DOMContentLoaded",
       async () => {
         Background.initialize()
+        Suggestions.initialize()
         initializeSearchFocus()
         initializeGlobalShortcuts()
         initializePins()

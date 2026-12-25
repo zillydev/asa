@@ -21,6 +21,7 @@
     <script src="./scripts/icons.js"></script>
     <script src="./scripts/config.js"></script>
     <script src="./scripts/core.js"></script>
+    <script src="./scripts/suggestions.js"></script>
     <script src="./scripts/background.js"></script>
     <script src="./scripts/clock.js"></script>
     <script src="./scripts/search.js"></script>
@@ -53,6 +54,22 @@
         ></path>
       </svg>
       <span class="suggest__label"></span>
+      <span class="suggest__remove" aria-label="Remove suggestion" role="button">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+        </svg>
+      </span>
     </a>
   </template>
 
@@ -198,5 +215,151 @@
         <section id="pin"></section>
       </div>
     </main>
+
+    <!-- Onboarding Modal -->
+    <div id="onboarding" style="display: none">
+      <div class="onboarding__backdrop"></div>
+      <div class="onboarding__modal">
+        <!-- Asked by "set suggestions-reset" while the sync service runs -->
+        <div
+          class="onboarding__step"
+          id="suggestions-reset-ask"
+          style="display: none"
+        >
+          <h2 class="onboarding__title">Reset Suggestions</h2>
+          <p class="onboarding__text">
+            Your suggestions are also in the sync file. Erase that file too?
+            Other browsers that use it lose their suggestions as well.
+          </p>
+          <p class="onboarding__text onboarding__text--small">
+            If you keep the file, this browser stops using it until you set up
+            sync again.
+          </p>
+          <div class="onboarding__actions">
+            <button class="onboarding__btn" id="suggestions-reset-erase">
+              Erase the file too
+            </button>
+            <button class="onboarding__btn" id="suggestions-reset-keep">
+              Keep the file
+            </button>
+            <button
+              class="onboarding__btn onboarding__btn--primary"
+              id="suggestions-reset-cancel"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+        <!-- Step 1: Welcome -->
+        <div class="onboarding__step" id="onboarding-welcome">
+          <h2 class="onboarding__title">Personalized Suggestions</h2>
+          <p class="onboarding__text">
+            Asa can learn your frequently visited sites to give you personalized
+            suggestions. Would you like to import your existing browser data?
+          </p>
+          <div class="onboarding__actions">
+            <button
+              class="onboarding__btn onboarding__btn--primary"
+              id="onboarding-import"
+            >
+              Import browser data
+            </button>
+            <button class="onboarding__btn" id="onboarding-fresh">
+              Start fresh
+            </button>
+          </div>
+        </div>
+        <!-- Step 2: Importing -->
+        <div
+          class="onboarding__step"
+          id="onboarding-importing"
+          style="display: none"
+        >
+          <h2 class="onboarding__title">Importing...</h2>
+          <p class="onboarding__text" id="onboarding-progress">
+            Fetching browser data...
+          </p>
+        </div>
+        <!-- Step 3: Sync setup -->
+        <div
+          class="onboarding__step"
+          id="onboarding-sync"
+          style="display: none"
+        >
+          <h2 class="onboarding__title">Backup Suggestions</h2>
+          <p class="onboarding__text">
+            Want to back up your suggestions to a local file? This requires a
+            small background service.
+          </p>
+          <div class="onboarding__actions">
+            <button
+              class="onboarding__btn onboarding__btn--primary"
+              id="onboarding-setup-sync"
+            >
+              Set up sync
+            </button>
+            <button class="onboarding__btn" id="onboarding-skip-sync">
+              Skip
+            </button>
+          </div>
+        </div>
+        <!-- Step 3b: Sync config -->
+        <div
+          class="onboarding__step"
+          id="onboarding-sync-config"
+          style="display: none"
+        >
+          <h2 class="onboarding__title">Sync Service</h2>
+          <p class="onboarding__text">
+            Put the Asa sync service in this extension's
+            <code>sync/</code> folder and start it. It saves to the file named
+            in <code>sync/config.json</code>, by default
+            <code>Documents/asa-suggestions.json</code>.
+          </p>
+          <p class="onboarding__text onboarding__text--small">
+            Build it there with <code>go build -o asa-sync .</code>, or download
+            from the
+            <a
+              href="https://github.com/zillydev/asa/releases"
+              target="_blank"
+              rel="noopener"
+              >releases page</a
+            >.
+          </p>
+          <p
+            class="onboarding__text onboarding__status"
+            id="onboarding-sync-status"
+          ></p>
+          <div class="onboarding__actions">
+            <button
+              class="onboarding__btn onboarding__btn--primary"
+              id="onboarding-sync-confirm"
+            >
+              Confirm
+            </button>
+            <button class="onboarding__btn" id="onboarding-sync-back">
+              Skip
+            </button>
+          </div>
+        </div>
+        <!-- Step 4: Done -->
+        <div
+          class="onboarding__step"
+          id="onboarding-done"
+          style="display: none"
+        >
+          <h2 class="onboarding__title">All Set!</h2>
+          <p class="onboarding__text" id="onboarding-summary"></p>
+          <div class="onboarding__actions">
+            <button
+              class="onboarding__btn onboarding__btn--primary"
+              id="onboarding-finish"
+            >
+              Get started
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   </body>
 </html>

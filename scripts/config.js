@@ -40,9 +40,11 @@ const LinkProviders = (() => {
         return null
       },
       link: (search) => {
-        // Strip existing protocol if present to avoid duplication
-        const cleanSearch = search.replace(/^https?:\/\//, "//")
-        return `https:${cleanSearch}`
+        // Preserve explicit http:// protocol, default to https://
+        if (search.startsWith("http://")) return search
+        if (search.startsWith("https://")) return search
+        if (search.startsWith("//")) return `https:${search}`
+        return `https://${search}`
       },
       icon: () => Icons.chrome,
     },
@@ -155,6 +157,34 @@ const LinkProviders = (() => {
             isCurrent,
           }
         })
+      },
+    },
+    {
+      id: "settings",
+      name: "Settings",
+      prefix: "set ",
+      match(search) {
+        return search.startsWith(this.prefix)
+      },
+      link: () => "#",
+      icon: () => Icons.settings,
+      suggest: (query) => {
+        const commands = [
+          { label: "sync-interval", desc: "Set sync interval in minutes" },
+          { label: "sync-port", desc: "Set sync service port" },
+          { label: "sync-connect", desc: "Use the sync file again" },
+          { label: "suggestions-reset", desc: "Reset suggestions database" },
+          { label: "suggestions-export", desc: "Export suggestions to file" },
+          { label: "suggestions-import", desc: "Import suggestions from file" },
+        ]
+        const filtered = query
+          ? commands.filter((c) => c.label.includes(query.toLowerCase()))
+          : commands
+        return filtered.map((c) => ({
+          label: `set ${c.label}`,
+          href: `#set-${c.label}`,
+          fillSearch: true,
+        }))
       },
     },
   ]
