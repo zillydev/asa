@@ -81,7 +81,7 @@ Edit the `providers` array inside `LinkProviders` in `scripts/config.js`:
   id: "youtube",
   prefix: "yt ",
   match(search) { return search.startsWith(this.prefix) },
-  link: (search) => `https://www.youtube.com/results?search_query=${search.slice(3)}`,
+  link: (search) => `https://www.youtube.com/results?search_query=${encodeURIComponent(search.slice(3))}`,
   icon: () => `<svg ...>...</svg>`,
 },
 ```

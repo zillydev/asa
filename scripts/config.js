@@ -73,7 +73,7 @@ const LinkProviders = (() => {
         return search.startsWith(this.prefix)
       },
       link: (search) =>
-        `https://www.youtube.com/results?search_query=${search.slice(3)}`,
+        `https://www.youtube.com/results?search_query=${encodeURIComponent(search.slice(3))}`,
       icon: () => Icons.youtube,
     },
     {
@@ -98,7 +98,7 @@ const LinkProviders = (() => {
         return search.startsWith(this.prefix)
       },
       link: (search) =>
-        `https://www.perplexity.ai/search/new?q=${search.slice(4)}`,
+        `https://www.perplexity.ai/search/new?q=${encodeURIComponent(search.slice(4))}`,
       icon: () => Icons.perplexity,
     },
     {
@@ -108,7 +108,8 @@ const LinkProviders = (() => {
       match(search) {
         return search.startsWith(this.prefix)
       },
-      link: (search) => `https://chat.openai.com/?q=${search.slice(4)}`,
+      link: (search) =>
+        `https://chat.openai.com/?q=${encodeURIComponent(search.slice(4))}`,
       icon: () => Icons.chatgpt,
     },
     {
@@ -118,7 +119,8 @@ const LinkProviders = (() => {
       match(search) {
         return search.startsWith(this.prefix)
       },
-      link: (search) => `https://claude.ai/new?q=${search.slice(3)}`,
+      link: (search) =>
+        `https://claude.ai/new?q=${encodeURIComponent(search.slice(3))}`,
       icon: () => Icons.claude,
     },
     {

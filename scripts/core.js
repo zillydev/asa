@@ -50,7 +50,7 @@ const Core = (() => {
       return provider.link(search)
     }
 
-    return `https://www.google.com/search?q=${search}`
+    return `https://www.google.com/search?q=${encodeURIComponent(search)}`
   }
 
   return {
