@@ -42,6 +42,7 @@ export const loadPage = ({
 } = {}) => {
   const elements = {}
   const visited = []
+  const windowListeners = {}
   const document = {
     activeElement: null,
     addEventListener() {},
@@ -64,7 +65,12 @@ export const loadPage = ({
       },
       removeItem: (key) => delete storage[key],
     },
-    window: { location: { assign: (url) => visited.push(url) } },
+    window: {
+      location: { assign: (url) => visited.push(url) },
+      addEventListener(type, listener) {
+        windowListeners[type] = listener
+      },
+    },
     location: { href: "https://newtab.test/?x", search: "?x" },
     chrome: {
       topSites: { get: async () => [] },
@@ -83,8 +89,14 @@ export const loadPage = ({
     .map(([, path]) => read(path))
     .join("\n")
   const modules = vm.runInContext(
-    `${source}\n;({ Core, LinkProviders, Search, Weather })`,
+    `${source}\n;({ Core, LinkProviders, Search, Suggestions, Weather })`,
     context,
   )
-  return { ...modules, element: document.getElementById, visited, storage }
+  return {
+    ...modules,
+    element: document.getElementById,
+    visited,
+    storage,
+    windowListeners,
+  }
 }
