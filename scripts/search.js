@@ -313,7 +313,7 @@ const Search = (() => {
       return updateSuggestionDisplay(suggestProvider.suggest(query))
     }
 
-    if (!value) return updateSuggestionDisplay([])
+    if (!value.trim()) return updateSuggestionDisplay([])
 
     // Skip suggestions for direct navigation modes (links, localhost)
     const directProvider = LinkProviders.getAll().find(
@@ -347,7 +347,7 @@ const Search = (() => {
       const currentValue = searchBox.value
       if (
         LinkProviders.getPrefixes().some((p) => currentValue.startsWith(p)) ||
-        (currentValue.length === 1 && !Number.isNaN(+currentValue))
+        LinkProviders.detect(currentValue) === "pin"
       ) {
         return
       }

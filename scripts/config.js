@@ -80,7 +80,8 @@ const LinkProviders = (() => {
       id: "pin",
       name: "Pinned",
       match: (search) =>
-        search.length === 1 && !Number.isNaN(+search) && +search > 0,
+        /^[1-9]$/.test(search) &&
+        +search <= document.getElementById("pin").children.length,
       link: (search) => {
         const id = document.getElementById.bind(document)
         return id("pin").children[+search - 1].href
