@@ -58,47 +58,41 @@ const Weather = (() => {
   }
 
   /**
-   * Fetch weather data from API or cache
+   * Read the cached forecast, or null when it is missing or has run out
    */
-  const fetchWeatherData = async (initial = false) => {
+  const readCachedForecast = () => {
     const { CACHE_KEYS } = Core.CONSTANTS
-    const lastSaved = localStorage.getItem(CACHE_KEYS.FORECAST_UNTIL)
+    const until = localStorage.getItem(CACHE_KEYS.FORECAST_UNTIL)
+    const data = localStorage.getItem(CACHE_KEYS.FORECAST_DATA)
 
-    if (
-      lastSaved &&
-      localStorage.getItem(CACHE_KEYS.FORECAST_DATA) &&
-      Date.now() < new Date(lastSaved).getTime()
-    ) {
-      return JSON.parse(localStorage.getItem(CACHE_KEYS.FORECAST_DATA))
-    }
+    if (!until || !data || Date.now() >= new Date(until).getTime()) return null
+    return JSON.parse(data)
+  }
 
-    if (initial) throw new Error("No cached data")
+  /**
+   * Fetch a new forecast from the API and cache it, or null on failure
+   */
+  const fetchForecast = async () => {
+    const { CACHE_KEYS } = Core.CONSTANTS
+
+    if (isFetching) return null
+    isFetching = true
 
     try {
-      const geolocation = await getGeolocation()
-      const { latitude, longitude } = geolocation
+      const { latitude, longitude } = await getGeolocation()
+      const data = await fetch(
+        `${Core.CONSTANTS.WEATHER_API_URL}?latitude=${latitude}&longitude=${longitude}&hourly=temperature_2m,uv_index,cloud_cover,precipitation_probability&timezone=auto&forecast_days=14`,
+      ).then((response) => response.json())
 
-      if (isFetching) return
-      isFetching = true
+      localStorage.setItem(CACHE_KEYS.FORECAST_UNTIL, data.hourly.time.at(-1))
+      localStorage.setItem(CACHE_KEYS.FORECAST_DATA, JSON.stringify(data))
 
-      try {
-        const data = await fetch(
-          `${Core.CONSTANTS.WEATHER_API_URL}?latitude=${latitude}&longitude=${longitude}&hourly=temperature_2m,uv_index,cloud_cover,precipitation_probability&timezone=auto&forecast_days=14`,
-        ).then((response) => response.json())
-
-        localStorage.setItem(CACHE_KEYS.FORECAST_UNTIL, data.hourly.time.at(-1))
-        localStorage.setItem(CACHE_KEYS.FORECAST_DATA, JSON.stringify(data))
-
-        return data
-      } catch (error) {
-        console.error("Weather fetch failed:", error)
-        return null
-      } finally {
-        isFetching = false
-      }
+      return data
     } catch (error) {
-      console.error("Geolocation failed:", error)
+      console.error("Weather fetch failed:", error)
       return null
+    } finally {
+      isFetching = false
     }
   }
 
@@ -118,11 +112,12 @@ const Weather = (() => {
   }
 
   /**
-   * Update weather display
+   * Update weather display. The initial update only reads the cache, because
+   * fetching asks for a location.
    */
   const updateDisplay = async (initial = false) => {
     try {
-      const data = await fetchWeatherData(initial)
+      const data = (!initial && (await fetchForecast())) || readCachedForecast()
       if (!data) return
 
       const {
@@ -184,9 +179,6 @@ const Weather = (() => {
     weatherClock = setInterval(() => {
       updateDisplay()
     }, Core.CONSTANTS.TIME_INTERVALS.WEATHER_UPDATE)
-
-    // Initial update
-    updateDisplay()
   }
 
   /**
